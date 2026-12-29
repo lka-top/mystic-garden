@@ -1,12 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { List, ChevronRight } from 'lucide-vue-next'
-
-interface TocItem {
-  id: string
-  text: string
-  level: number
-}
+import type { TocItem } from '~/types'
 
 interface Props {
   items: TocItem[]
@@ -18,7 +13,7 @@ const activeId = ref('')
 
 function updateActiveHeading() {
   if (!props.items || props.items.length === 0) return
-  
+
   const headingElements = props.items
     .map(item => document.getElementById(item.id))
     .filter((el): el is HTMLElement => el !== null)
@@ -55,6 +50,14 @@ onMounted(() => {
   updateActiveHeading()
 })
 
+watch(
+  () => props.items,
+  async () => {
+    await nextTick()
+    updateActiveHeading()
+  }
+)
+
 onUnmounted(() => {
   window.removeEventListener('scroll', updateActiveHeading)
 })
@@ -62,7 +65,6 @@ onUnmounted(() => {
 
 <template>
   <div class="md3-card p-5 space-y-3 sticky top-20 select-none">
-    <!-- 目录头部 -->
     <div class="flex items-center justify-between pb-2.5 border-b border-sky-100/60 dark:border-slate-800/80">
       <div class="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
         <List class="w-4 h-4 text-sky-500" />
@@ -73,7 +75,6 @@ onUnmounted(() => {
       </span>
     </div>
 
-    <!-- 目录列表导航 -->
     <nav v-if="items.length > 0" class="space-y-1 text-xs max-h-[60vh] overflow-y-auto pr-1">
       <a
         v-for="item in items"

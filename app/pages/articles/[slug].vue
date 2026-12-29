@@ -1,62 +1,47 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
-import { Calendar, Clock, Eye, ArrowLeft, Sparkles, Heart } from 'lucide-vue-next'
+import { computed } from 'vue'
+import { Calendar, Clock, ArrowLeft, ArrowRight, FileText } from 'lucide-vue-next'
 import dayjs from 'dayjs'
-import type { ApiResponse, Article } from '~/types'
+import { loadArticleBySlug, getAdjacentArticles } from '~/composables/useContent'
 import MarkdownRenderer from '~/components/article/MarkdownRenderer.vue'
-import CommentSection from '~/components/comment/CommentSection.vue'
 import TableOfContents from '~/components/article/TableOfContents.vue'
-import ProfileCard from '~/components/layout/ProfileCard.vue'
 import HeroBanner from '~/components/layout/HeroBanner.vue'
+import ProfileCard from '~/components/layout/ProfileCard.vue'
 
 const route = useRoute()
-const slug = route.params.slug as string
+const slug = computed(() => {
+  const param = route.params.slug
+  return Array.isArray(param) ? (param[0] || '') : String(param || '')
+})
 
-// SSR 预取文章详情
-const { data: res, error } = await useFetch<ApiResponse<Article>>(`/api/v1/articles/${slug}`)
+const { data: articleData } = await useAsyncData(
+  () => `article-${slug.value}`,
+  () => loadArticleBySlug(slug.value),
+  { watch: [slug] }
+)
 
-if (error.value || !res.value?.data) {
+if (!articleData.value) {
   throw createError({
     statusCode: 404,
-    statusMessage: '抱歉，文章不存在或已被移至草稿箱'
+    statusMessage: '抱歉，文章不存在或尚未发布'
   })
 }
 
-const article = computed(() => res.value!.data)
-const toc = ref<Array<{ id: string; text: string; level: number }>>([])
-const readingProgress = ref(0)
-
-function handleTocReady(headings: Array<{ id: string; text: string; level: number }>) {
-  toc.value = headings
-}
-
-function updateReadingProgress() {
-  const scrollTop = window.scrollY
-  const docHeight = document.documentElement.scrollHeight - window.innerHeight
-  if (docHeight > 0) {
-    readingProgress.value = Math.min(100, Math.max(0, (scrollTop / docHeight) * 100))
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('scroll', updateReadingProgress, { passive: true })
-})
-
-onUnmounted(() => {
-  window.removeEventListener('scroll', updateReadingProgress)
-})
-
-useSeoMeta({
-  title: article.value.title,
-  description: article.value.summary,
-  ogTitle: article.value.title,
-  ogDescription: article.value.summary,
-  ogImage: article.value.coverImage || undefined,
-  ogType: 'article'
-})
+const article = computed(() => articleData.value!)
+const hasToc = computed(() => article.value.toc.length > 0)
+const adjacent = computed(() => getAdjacentArticles(article.value.slug))
 
 const config = useRuntimeConfig()
-const siteUrl = config.public.siteUrl || 'http://localhost:3000'
+const siteUrl = String(config.public.siteUrl || 'https://mysgarden.top').replace(/\/+$/, '')
+
+useSeoMeta({
+  title: () => article.value.title,
+  description: () => article.value.summary,
+  ogTitle: () => article.value.title,
+  ogDescription: () => article.value.summary,
+  ogImage: () => article.value.coverImage || undefined,
+  ogType: 'article'
+})
 
 useHead(() => ({
   script: [
@@ -72,14 +57,14 @@ useHead(() => ({
         dateModified: article.value.updatedAt || article.value.createdAt,
         author: {
           '@type': 'Person',
-          name: article.value.author?.nickname || config.public.authorName || 'lka'
+          name: article.value.author || config.public.authorName || 'lka'
         },
         publisher: {
           '@type': 'Organization',
           name: config.public.siteName || '神秘花园',
           logo: {
             '@type': 'ImageObject',
-            url: `${siteUrl}/favicon.svg`
+            url: `${siteUrl}/favicon.png`
           }
         },
         mainEntityOfPage: {
@@ -94,89 +79,111 @@ useHead(() => ({
 
 <template>
   <div>
-    <!-- 顶部固定阅读进度条 (蔚蓝到珊瑚粉流光渐变) -->
-    <div
-      class="fixed top-0 left-0 h-[3px] bg-gradient-to-r from-sky-400 via-teal-300 to-rose-400 z-[60] transition-all duration-100 shadow-xs"
-      :style="{ width: `${readingProgress}%` }"
-    />
-
-    <!-- 1. 顶部沉浸式大图 Hero Banner + 动态波浪 -->
+    <!-- 1. 顶部文章横幅（有封面则使用封面，无封面优雅回退主题壁纸） -->
     <HeroBanner
       :title="article.title"
-      :subtitle="article.summary || `${dayjs(article.createdAt).format('YYYY-MM-DD')} · ${article.readingTime} 分钟阅读 · ${article.views} 次浏览`"
-      :bg-image="article.coverImage || ''"
+      :subtitle="article.summary || `${dayjs(article.createdAt).format('YYYY-MM-DD')} · ${article.readingTime} 分钟阅读`"
+      :bg-image="article.coverImage || undefined"
       height="md"
       :show-wave="true"
     />
 
-    <!-- 2. 文章主体双栏网格 (左侧正文 + 右侧粘性目录 TOC) -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-8">
-      <!-- 返回面包屑与分类元信息卡片 -->
+    <!-- 2. 元信息条 + 正文 + 可选粘性目录 -->
+    <div
+      :class="[
+        'mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6',
+        hasToc ? 'max-w-6xl' : 'max-w-4xl'
+      ]"
+    >
       <div class="md3-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
         <NuxtLink
-          to="/articles"
+          to="/"
           class="inline-flex items-center gap-1.5 text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-rose-500 dark:hover:text-rose-400 transition-colors"
         >
           <ArrowLeft class="w-3.5 h-3.5" />
-          <span>返回文章专栏</span>
+          <span>返回全部文章</span>
         </NuxtLink>
 
-        <!-- 分类与标签 -->
         <div class="flex flex-wrap items-center gap-2">
-          <span
+          <NuxtLink
             v-if="article.category"
-            class="px-3 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-sky-500 to-rose-400 text-white shadow-xs"
+            :to="{ path: '/', query: { category: article.category.slug } }"
+            class="px-3 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-sky-500 to-rose-400 text-white shadow-xs hover:opacity-90 transition-opacity"
           >
             {{ article.category.name }}
-          </span>
+          </NuxtLink>
 
-          <span
+          <NuxtLink
             v-for="tag in article.tags"
-            :key="tag.id"
-            class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 dark:bg-slate-800 text-sky-700 dark:text-sky-300 border border-sky-100 dark:border-slate-700"
+            :key="tag.slug"
+            :to="{ path: '/', query: { tag: tag.slug } }"
+            class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 dark:bg-slate-800 text-sky-700 dark:text-sky-300 border border-sky-100 dark:border-slate-700 hover:border-sky-400 transition-colors"
           >
             #{{ tag.name }}
-          </span>
+          </NuxtLink>
         </div>
 
-        <div class="flex items-center gap-4 text-xs text-slate-400 font-mono">
-          <span class="flex items-center gap-1 font-bold text-slate-700 dark:text-slate-300">
-            <img
-              v-if="article.author?.avatar"
-              :src="article.author.avatar"
-              :alt="article.author.nickname"
-              class="w-4 h-4 rounded-full object-cover"
-            />
-            <span>{{ article.author?.nickname || 'lka' }}</span>
-          </span>
+        <div class="flex items-center gap-3.5 text-xs text-slate-400 font-mono flex-wrap">
           <span class="flex items-center gap-1">
             <Calendar class="w-3.5 h-3.5 text-sky-500" />
             {{ dayjs(article.createdAt).format('YYYY-MM-DD') }}
           </span>
+          <span class="flex items-center gap-1">
+            <Clock class="w-3.5 h-3.5 text-rose-400" />
+            {{ article.readingTime }} 分钟
+          </span>
+          <span class="hidden sm:flex items-center gap-1">
+            <FileText class="w-3.5 h-3.5 text-slate-400" />
+            {{ article.wordCount }} 字
+          </span>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <!-- 左侧正文与互动区 (8列) -->
-        <article class="lg:col-span-8 space-y-8">
-          <!-- 正文卡片 (采用统一容器毛玻璃背景) -->
-          <div class="md3-card p-6 sm:p-10">
-            <MarkdownRenderer
-              :content="article.content || ''"
-              @toc-ready="handleTocReady"
-            />
+      <div :class="hasToc ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 items-start' : 'space-y-6'">
+        <article :class="hasToc ? 'lg:col-span-8 space-y-6 min-w-0' : 'space-y-6'">
+          <div class="md3-card p-6 sm:p-10 overflow-x-hidden">
+            <MarkdownRenderer :html="article.html" />
           </div>
 
-          <!-- 底部评论留言区 -->
-          <CommentSection
-            target-type="article"
-            :target-id="article.id"
-          />
+          <nav
+            v-if="adjacent.prev || adjacent.next"
+            class="grid grid-cols-1 sm:grid-cols-2 gap-4"
+            aria-label="相邻文章"
+          >
+            <NuxtLink
+              v-if="adjacent.prev"
+              :to="`/articles/${adjacent.prev.slug}`"
+              class="md3-card p-4 sm:p-5 group flex flex-col gap-1.5 hover:-translate-y-0.5 transition-all"
+            >
+              <span class="inline-flex items-center gap-1 text-[11px] font-mono text-slate-400">
+                <ArrowLeft class="w-3 h-3 text-sky-500" />
+                上一篇
+              </span>
+              <span class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-1 transition-colors">
+                {{ adjacent.prev.title }}
+              </span>
+            </NuxtLink>
+            <div v-else class="hidden sm:block" />
+
+            <NuxtLink
+              v-if="adjacent.next"
+              :to="`/articles/${adjacent.next.slug}`"
+              class="md3-card p-4 sm:p-5 group flex flex-col items-end text-right gap-1.5 hover:-translate-y-0.5 transition-all"
+            >
+              <span class="inline-flex items-center gap-1 text-[11px] font-mono text-slate-400">
+                下一篇
+                <ArrowRight class="w-3 h-3 text-sky-500" />
+              </span>
+              <span class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-1 transition-colors">
+                {{ adjacent.next.title }}
+              </span>
+            </NuxtLink>
+          </nav>
         </article>
 
-        <!-- 右侧侧边栏 (4列): TOC 文章目录 + 简短个人卡片 -->
-        <aside class="hidden lg:block lg:col-span-4 space-y-6 lg:sticky lg:top-20">
-          <TableOfContents :items="toc" />
+        <aside v-if="hasToc" class="hidden lg:block lg:col-span-4 space-y-6 lg:sticky lg:top-20">
+          <TableOfContents :items="article.toc" />
+          <ProfileCard />
         </aside>
       </div>
     </div>

@@ -42,3 +42,8 @@ backend/target/
 # Production deployment state is generated on the ECS host.
 .release.env
 .deploy/
+
+# Build-time generated static blog artifacts
+app/generated/
+public/data/search-index.json
+public/sitemap.xml

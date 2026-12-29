@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew mysgarden.top HTTPS certificate via Certbot (zero-resident)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/certbot renew --quiet --config-dir /app/mystic-garden/certbot/conf --work-dir /var/lib/letsencrypt --logs-dir /var/log/letsencrypt --webroot -w /app/mystic-garden/certbot/www --deploy-hook "systemctl reload nginx"

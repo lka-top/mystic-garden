@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { Clock, Calendar, Activity } from 'lucide-vue-next'
 import { useNow } from '@vueuse/core'
 
-// 实时时钟计算 (年月日时分秒 + 星期)
 const now = useNow()
 const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
 const currentWeekday = computed(() => weekdays[now.value.getDay()])
@@ -27,21 +26,38 @@ const currentSeconds = computed(() => String(now.value.getSeconds()).padStart(2,
     </div>
   </div>
 
-  <div class="py-1">
-    <div class="text-2xl sm:text-3xl font-extrabold font-mono tracking-wider text-slate-900 dark:text-white flex items-center gap-1">
-      <span class="px-1.5 py-0.5 rounded-lg bg-sky-100/60 dark:bg-slate-800/80 shadow-xs">{{ currentHours }}</span>
-      <span class="text-sky-300 dark:text-slate-500 animate-pulse">:</span>
-      <span class="px-1.5 py-0.5 rounded-lg bg-sky-100/60 dark:bg-slate-800/80 shadow-xs">{{ currentMinutes }}</span>
-      <span class="text-rose-300 dark:text-slate-500 animate-pulse">:</span>
-      <span class="px-1.5 py-0.5 rounded-lg bg-gradient-to-tr from-sky-500/15 to-rose-400/15 text-sky-600 dark:text-sky-300 border border-sky-300/40 dark:border-sky-700/40 shadow-xs">{{ currentSeconds }}</span>
+  <ClientOnly>
+    <div class="py-1">
+      <div class="text-xl xl:text-2xl font-extrabold font-mono tracking-wider text-slate-900 dark:text-white flex items-center gap-1">
+        <span class="px-1.5 py-0.5 rounded-lg bg-sky-100/60 dark:bg-slate-800/80 shadow-xs">{{ currentHours }}</span>
+        <span class="text-sky-300 dark:text-slate-500 animate-pulse">:</span>
+        <span class="px-1.5 py-0.5 rounded-lg bg-sky-100/60 dark:bg-slate-800/80 shadow-xs">{{ currentMinutes }}</span>
+        <span class="text-rose-300 dark:text-slate-500 animate-pulse">:</span>
+        <span class="px-1.5 py-0.5 rounded-lg bg-gradient-to-tr from-sky-500/15 to-rose-400/15 text-sky-600 dark:text-sky-300 border border-sky-300/40 dark:border-sky-700/40 shadow-xs">{{ currentSeconds }}</span>
+      </div>
+      <div class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-2.5 flex items-center gap-1.5">
+        <Calendar class="w-3.5 h-3.5 text-slate-400" />
+        <span>{{ currentYear }}年{{ currentMonth }}月{{ currentDay }}日</span>
+        <span>·</span>
+        <span>{{ currentWeekday }}</span>
+      </div>
     </div>
-    <div class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-2.5 flex items-center gap-1.5">
-      <Calendar class="w-3.5 h-3.5 text-slate-400" />
-      <span>{{ currentYear }}年{{ currentMonth }}月{{ currentDay }}日</span>
-      <span>·</span>
-      <span>{{ currentWeekday }}</span>
-    </div>
-  </div>
+
+    <template #fallback>
+      <div class="py-1">
+        <div class="text-xl xl:text-2xl font-extrabold font-mono tracking-wider text-slate-400 flex items-center gap-1">
+          <span class="px-1.5 py-0.5 rounded-lg bg-sky-100/40 dark:bg-slate-800/60">--</span>
+          <span>:</span>
+          <span class="px-1.5 py-0.5 rounded-lg bg-sky-100/40 dark:bg-slate-800/60">--</span>
+          <span>:</span>
+          <span class="px-1.5 py-0.5 rounded-lg bg-sky-100/40 dark:bg-slate-800/60">--</span>
+        </div>
+        <div class="text-xs text-slate-400 font-mono mt-2.5">
+          正在同步本地时间...
+        </div>
+      </div>
+    </template>
+  </ClientOnly>
 
   <div class="pt-2 flex items-center justify-between text-[11px] text-slate-400 font-mono border-t border-sky-100/60 dark:border-slate-800/60">
     <span class="text-[10px]">东八区 · UTC+8</span>
